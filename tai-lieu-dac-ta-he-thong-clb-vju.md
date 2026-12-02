@@ -100,63 +100,75 @@ _(Ghi chú: **X** = Có quyền truy cập/thực hiện; **O** = Giới hạn t
 
 Dưới đây là sơ đồ tổng quan thể hiện cấu trúc 3 luồng nghiệp vụ chính của hệ thống:
 
+```mermaid
+graph TD
+    subgraph Core["Core Modules - Quản lý Hệ thống & Tài khoản"]
+        QT1["QT1: Xác thực & Quản lý Tài khoản (Auth/User)"]
+        QT2["QT2: Phân quyền & Vai trò (RBAC / Scope)"]
+        QT3["QT3: Quản lý Cơ cấu CLB & Ban (Club/Department)"]
+    end
+
+    subgraph Business["Business Modules - Luồng nghiệp vụ chính"]
+        LUONG1["<b>Luồng 1: Đăng ký & Xét duyệt CLB</b><br/><i>(Student ---> Application ---> Membership)</i>"]
+        LUONG2["<b>Luồng 2: Tổ chức & Điểm danh Sự kiện</b><br/><i>(Create Event ---> Register ---> Attendance)</i>"]
+        LUONG3["<b>Luồng 3: Phân công & Quản lý Nhiệm vụ</b><br/><i>(Create Task ---> In Progress ---> Done/Overdue)</i>"]
+    end
+
+    subgraph Support["Support Modules - Dịch vụ Hỗ trợ & Kiểm toán"]
+        QT4["QT4: Gửi & Quản lý Thông báo (Notifications)"]
+        QT5["QT5: Nhật ký Kiểm toán (Audit Logs)"]
+    end
+
+    Core --> Business
+    Business --> Support
 ```
-graph TD subgraph Core["Core Modules - Quản lý Hệ thống &amp; Tài khoản"] QT1["QT1: Xác thực &amp; Quản lý Tài khoản (Auth/User)"] QT2["QT2: Phân quyền &amp; Vai trò (RBAC / Scope)"] QT3["QT3: Quản lý Cơ cấu CLB &amp; Ban (Club/Department)"] end subgraph Business["Business Modules - 3 Luồng Nghiệp vụ Chính"] LUONG1["<b>Luồng 1: Đăng ký &amp; Xét duyệt CLB</b><br /><i>(Student ---&gt; Application ---&gt; Membership)</i>"] LUONG2["<b>Luồng 2: Tổ chức &amp; Điểm danh Sự kiện</b><br /><i>(Create Event ---&gt; Register ---&gt; Attendance)</i>"] LUONG3["<b>Luồng 3: Phân công &amp; Quản lý Nhiệm vụ</b><br /><i>(Create Task ---&gt; In Progress ---&gt; Done/Overdue)</i>"] end subgraph Support["Support Modules - Dịch vụ Hỗ trợ &amp; Kiểm toán"] QT4["QT4: Gửi &amp; Quản lý Thông báo (Notifications)"] QT5["QT5: Nhật ký Kiểm toán (Audit Logs)"] end Core --&gt; Business Business --&gt; Support
-```
+
+---
 
 ### 3.2 Sơ đồ chi tiết các nghiệp vụ (Flowcharts)
 
 #### Flowchart 1: Luồng Đăng ký và Xét duyệt gia nhập CLB
 
-```
-[Student]                 [Hệ thống]                 [President / Vice President]
-   |                           |                                   |
-   |--- 1. Tìm & Chọn CLB ---->|                                   |
-   |--- 2. Gửi Đơn gia nhập -->|-- Lưu Đơn (PENDING)-------------->|
-   |                           |   Gửi thông báo có đơn mới        |
-   |                           |                                   |
-   |                           |<-- 3. Xem Danh sách Đơn ----------|
-   |                           |<-- 4. Quyết định Xét duyệt -------|
-   |                           |         /         \              |
-   |                           |    (Approved)  (Rejected)         |
-   |                           |        /             \           |
-   |                           |--- Tạo Membership     -- Cập nhật |
-   |                           |    ACTIVE & Phân ban     Rejected |
-   |<-- 5. Nhận Thông báo -----|                                   |
+```mermaid
+flowchart TD
+    A[Student: Tìm kiếm & Chọn CLB ACTIVE] --> B[Gửi đơn đăng ký gia nhập PENDING]
+    B --> C{Ban Chủ nhiệm xét duyệt}
+    C -- |Approved (Được duyệt)| --> D[Tạo Membership ACTIVE]
+    D --> E[Phân Ban & Gán vai trò Member]
+    E --> F[Gửi thông báo Trúng tuyển cho Student]
+
+    C -- |Rejected (Từ chối)| --> G[Cập nhật đơn REJECTED & Lưu lý do]
+    G --> H[Gửi thông báo Từ chối cho Student]
+
+    B -. |Student chủ động hủy đơn| .-> I[Cập nhật trạng thái CANCELLED]
 ```
 
 #### Flowchart 2: Luồng Tổ chức và Điểm danh Sự kiện
 
-```
-[President / VP]           [Hệ thống]                 [Member / Student CTV]
-   |                           |                                   |
-   |--- 1. Tạo Sự kiện -------->|                                   |
-   |--- 2. Mở Đăng ký --------->|-- Cập nhật OPEN_REGISTRATION ---->|
-   |                           |                                   |
-   |                           |<-- 3. Đăng ký tham gia -----------|
-   |                           |--- Kiểm tra Deadline & Slot -----|
-   |                           |-- Lưu Danh sách Đăng ký--------->|
-   |                           |                                   |
-   |--- 4. Đóng Đăng ký ------>|-- Cập nhật CLOSED_REGISTRATION -->|
-   |--- 5. Phân công Task ----->|-- Gửi Task đến Assignee --------->|
-   |--- 6. Điểm danh --------->|-- Lưu Trạng thái Điểm danh ------|
-   |--- 7. Kết thúc Event ----->|-- Cập nhật COMPLETED ------------|
+```mermaid
+flowchart TD
+    A[Pres / VP: Tạo sự kiện mới] --> B[Cập nhật trạng thái OPEN_REGISTRATION]
+    B --> C[Member / Student CTV: Đăng ký tham gia]
+    C --> D{Kiểm tra Hạn & Slot}
+    D -- |Hợp lệ| --> E[Lưu danh sách Đăng ký]
+    D -- |Quá hạn / Hết slot| --> F[Báo lỗi & Từ chối đăng ký]
+    E --> G[Pres / VP: Chuyển sang CLOSED_REGISTRATION]
+    G --> H[Phân công nhiệm vụ sự kiện cho Member/CTV]
+    H --> I[Thực hiện Điểm danh người tham dự]
+    I --> J[Cập nhật trạng thái COMPLETED & Lưu lịch sử]
 ```
 
 #### Flowchart 3: Luồng Phân công và Quản lý Nhiệm vụ (Task)
 
-```
-[Pres / VP / Head]         [Hệ thống]                       [Assignee (Member/CTV)]
-   |                           |                                       |
-   |--- 1. Tạo & Gán Task ---->|-- Lưu Task (Status: TODO) ------------|
-   |                           |-- Gửi Thông báo phân công ----------->|
-   |                           |                                       |
-   |                           |<-- 2. Xem Chi tiết & Nhận Task -------|
-   |                           |<-- 3. Cập nhật Tiến độ (IN_PROGRESS) -|
-   |                           |<-- 4. Báo cáo Hoàn thành (DONE) ------|
-   |                           |                                       |
-   |--- 5. Kiểm tra & Duyệt --->|-- Xác nhận DONE ----------------------|
-   |                           |   (Nếu quá hạn -> Đánh dấu OVERDUE)   |
+```mermaid
+flowchart TD
+    A[Pres / VP / Head: Tạo & Phân công Task] --> B[Lưu Task trạng thái TODO]
+    B --> C[Gửi thông báo phân công cho Assignee]
+    C --> D[Assignee: Tiếp nhận & Chuyển sang IN_PROGRESS]
+    D --> E[Cập nhật tiến độ % & Báo cáo kết quả]
+    E --> F{Kiểm tra Hoàn thành & Deadline}
+    F -- |Báo DONE & Được duyệt| --> G[Chuyển trạng thái COMPLETED]
+    F -- |Trễ Deadline| --> H[Hệ thống / Manager đánh dấu OVERDUE]
 ```
 
 ---
